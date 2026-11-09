@@ -194,6 +194,8 @@ MANAGE_MENU = [
     ("app_pages/difficulty.py", "school", "난이도 기준"),
     ("app_pages/projects.py", "folder_managed", "프로젝트 관리"),
 ]
+# 문제변형 시험판(feature/variant) 전용 메뉴
+VARIANT_MENU = [("app_pages/variant.py", "auto_fix_high", "기출 변형 출제 (시험)")]
 
 
 def _step_menu():
@@ -213,6 +215,9 @@ def _step_menu():
         st.page_link(page, label=title + mark, icon=f":material/{icon}:")
     st.markdown("**관리**")
     for page, icon, title in MANAGE_MENU:
+        st.page_link(page, label=title, icon=f":material/{icon}:")
+    st.markdown("**문제변형 (시험판)**")
+    for page, icon, title in VARIANT_MENU:
         st.page_link(page, label=title, icon=f":material/{icon}:")
     st.divider()
 

@@ -277,7 +277,7 @@ class Pipeline:
     def _generate(self, g: int, slots: list[dict], feedback: dict) -> dict:
         pages = self.p.pages
         meta = self.meta
-        avoid = self._avoid_list(g)
+        avoid_all = self._avoid_list(g, as_items=True)
         out = {}
         size = max(1, self.s.chunk_size)
         for i in range(0, len(slots), size):
@@ -285,6 +285,10 @@ class Pipeline:
                 break
             chunk = slots[i:i + size]
             fb = [f"{sid}: {r}" for sid in (s["sid"] for s in chunk) for r in feedback.get(sid, [])]
+            # 기출 변형: 원본 기출·같은 기출의 다른 변형은 회피 목록에서 뺀다(같은 개념을 묻는 것이 목적 — 문장 유사는 _variant_check)
+            vo = {s["variant_of"] for s in chunk if s.get("variant_of")}
+            avoid = [self._avoid_label(it) for it in avoid_all
+                     if not vo or (it.get("key") not in vo and (it.get("slot") or {}).get("variant_of") not in vo)][-40:]
             prev_g, next_g = _neighbor(pages, g, -1), _neighbor(pages, g, 1)
             user = render("generate_user.j2",
                           course=meta.get("course") or meta["name"], subject_tag=meta.get("subject_tag", ""),
@@ -298,7 +302,9 @@ class Pipeline:
                           related=_related(self.p, g, wide=any(s["difficulty"] == "최상" for s in chunk))
                           if any(s["difficulty"] in HARD for s in chunk) else [],
                           avoid=avoid, feedback=fb,
-                          revise=[{"sid": s["sid"], **s["revise"]} for s in chunk if s.get("revise")])
+                          revise=[{"sid": s["sid"], **s["revise"]} for s in chunk if s.get("revise")],
+                          variant=[{"sid": s["sid"], "type_ko": {"mcq": "선다형", "ox": "진위형", "short": "단답형"}[s["type"]],
+                                    **s["variant"]} for s in chunk if s.get("variant")])
             system = render("generate_system.j2", rubric=difficulty_policy.rubric(self.p))  # 이 프로젝트 난이도 기준(없으면 공통 기준)
             res = self.client.structured(system, user, schema.gen_schema(len(chunk)),
                                          model=self.s.model_generate, task="generate",
@@ -310,11 +316,41 @@ class Pipeline:
                 out[str(r.get("slot_id", "")).strip()] = r
         return out
 
-    def _avoid_list(self, g: int) -> list[str]:
+    def _avoid_list(self, g: int, as_items: bool = False) -> list:
         with self.lock:
             same = [it for it in self.existing if it.get("page") == g or g in (it.get("source_pages") or [])]
-        return [f"[{'기출 ' if it.get('status') == 'prior' else ''}{it['type']}] {it.get('key_point') or it.get('stem', '')[:80]}"
-                for it in same][-40:]
+        if as_items:
+            return same
+        return [self._avoid_label(it) for it in same][-40:]
+
+    @staticmethod
+    def _avoid_label(it: dict) -> str:
+        return f"[{'기출 ' if it.get('status') == 'prior' else ''}{it['type']}] {it.get('key_point') or it.get('stem', '')[:80]}"
+
+    def _dedup_others(self, s: dict) -> list[dict]:
+        """G6 비교 대상. 원고 변경 수정은 원래 문항을, 기출 변형은 원본 기출·같은 기출의 다른 변형을 뺀다
+        (그 둘과는 _variant_check가 문장 유사도만 따로 본다 — 같은 개념을 묻는 것은 허용)."""
+        others = [e for e in self.existing if not s.get("revise_of") or e.get("key") != s["revise_of"]]
+        vo = s.get("variant_of")
+        if vo:
+            others = [e for e in others if e.get("key") != vo and (e.get("slot") or {}).get("variant_of") != vo]
+        return others
+
+    def _variant_check(self, item: dict, s: dict) -> list[str]:
+        """기출 변형: 원본 기출·같은 기출의 다른 변형과 발문·보기 문장이 너무 비슷하면 탈락(외운 수험생이 그대로 맞히지 않게)."""
+        vo = s.get("variant_of")
+        if not vo:
+            return []
+        th = criteria()["thresholds"]
+        tk = item.get("_tokens") or dedup.tokens(item)
+        for e in self.existing:
+            if e is item or not (e.get("key") == vo or (e.get("slot") or {}).get("variant_of") == vo):
+                continue
+            sc = dedup.jaccard(tk, e.get("_tokens") or dedup.tokens(e))
+            if sc >= th["dedup_warn"]:
+                who = "원본 기출" if e.get("key") == vo else "같은 기출의 다른 변형"
+                return [f"G6: {who}과 문장이 너무 비슷함(유사도 {sc:.2f}) — 발문·보기 문장을 새로 쓰고 원본 표현을 그대로 쓰지 말 것"]
+        return []
 
     def _to_item(self, r: dict, s: dict, attempt: int) -> dict:
         item = {
@@ -415,8 +451,8 @@ class Pipeline:
         out = []
         for item, s in keep2:
             with self.lock:
-                others = [e for e in self.existing if not s.get("revise_of") or e.get("key") != s["revise_of"]]
-                f, w, best = dedup.check(item, others)
+                f, w, best = dedup.check(item, self._dedup_others(s))
+                f = f + self._variant_check(item, s)
                 item["validation"]["G6"] = best
                 item["validation"]["warnings"] += w
                 if not f:
@@ -433,8 +469,8 @@ class Pipeline:
         out = []
         for item, s in cands:
             with self.lock:
-                others = [e for e in self.existing if not s.get("revise_of") or e.get("key") != s["revise_of"]]
-                f, w, best = dedup.check(item, others)
+                f, w, best = dedup.check(item, self._dedup_others(s))
+                f = f + self._variant_check(item, s)
                 item["validation"]["G6"] = best
                 item["validation"]["warnings"] += w
                 if not f:
@@ -492,6 +528,16 @@ class Pipeline:
             item["manuscript_version"] = rev["version"]
             item["validation"]["warnings"].append(
                 f"원고 {rev['version']}판 반영: {'AI 수정' if rev['mode'] == 'revise' else '재출제'} — 바뀐 부분을 확인하세요")
+        var = item["slot"].get("variant")
+        if item["slot"].get("variant_of"):
+            # 기출 변형: 원본 기출 키·변형 종류를 남겨 검수·엑셀·이의신청에서 원본을 확인할 수 있게 한다
+            src = self.p.item(item["slot"]["variant_of"]) or {}
+            item["variant_of"] = item["slot"]["variant_of"]
+            item["variant"] = {"kind": var["kind"], "ko": var["ko"], "prior_stem": src.get("stem", "")[:200],
+                               "prior_source": src.get("prior_source", "")}
+            item["validation"]["warnings"].append(
+                f"기출 변형({var['ko']}) — 원본 기출 {item['variant_of']}: \"{src.get('stem', '')[:50]}\" "
+                "— 원본과 너무 비슷하지 않은지, 저작권상 쓸 수 있는 기출인지 확인하세요")
         self.p.save_item(item, "auto_accept", {"status": item["status"], "attempts": item["validation"]["attempts"]})
         with self.lock:
             self.prog["accepted"] += 1

@@ -13,5 +13,8 @@ APP_VERSION = "1.1.0"
 RELEASE_DATE = "2026-11-06"
 
 
+VARIANT_BUILD = True  # feature/variant 브랜치(문제변형 시험판) — 배포하지 않는다
+
+
 def label() -> str:
-    return f"v{APP_VERSION} ({RELEASE_DATE})"
+    return f"v{APP_VERSION} ({RELEASE_DATE})" + (" · 문제변형 시험판" if VARIANT_BUILD else "")

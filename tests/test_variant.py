@@ -184,3 +184,26 @@ def test_explain_proposes_answer_when_missing_and_basis_skips_noun_choices(monke
     assert it["answer"] == "2" and it["answer_src"]["proposed"] == "2"
     assert PB.facts(it) == []  # 보기가 이름뿐이면 참 내용으로 쓰지 않는다
     assert [x["key"] for x in PB.usable(p)] == [key]  # 해설은 있으므로 근거 문서에는 들어간다
+
+
+def test_sentence_level_original_copy_is_blocked_and_g5_sees_original():
+    from exam_gen import explain as X
+    from exam_gen.validate import review_llm
+    p = _project_with_priors()
+    prior = {"type": "mcq", "choices": [{"text": "집합투자기구가 상장주식을 대상으로 하는 장내파생상품을 직접 취득한 후 매도하여 발생한 매매차익은 이익에 포함되지 아니한다."}],
+             "statements": [], "stem": "옳은 것은?"}
+    copy_short = {"type": "short", "answer": "장내파생상품", "choices": [], "statements": [],
+                  "stem": "다음 괄호 안에 들어갈 용어를 작성하시오. [집합투자기구가 상장주식을 대상으로 하는 (     )(을)를 직접 취득한 후 매도하여 얻은 매매차익은 이익에 포함되지 아니한다.]"}
+    other = {"type": "short", "answer": "비영업대금의 이익", "choices": [], "statements": [],
+             "stem": "다음 괄호 안에 들어갈 용어를 작성하시오. [(     )의 원천징수세율은 원칙적으로 25%이다.]"}
+    assert V.sentence_similarity(copy_short, prior)[0] >= V.SENTENCE_BLOCK
+    assert V.sentence_similarity(other, prior)[0] < V.SENTENCE_BLOCK
+    slot = V.variant_slots(p, [V.eligible(p)[0]["key"]], ["format"])[0]
+    note = review_llm._variant_note({"slot": slot})
+    assert "원본 유사" in note and "정답: 2" in note
+    assert review_llm._variant_note({"slot": {}}) == ""
+    # Codex 교차 확인(모의)
+    key = X.missing(p)[0]["key"]
+    X.run(p, MOCK, [key])
+    cc = X.cross_check(p, MOCK, key, provider="mock")
+    assert cc["answer_ok"] and p.item(key)["explain_draft"]["cross_check"]["provider"] == "mock"

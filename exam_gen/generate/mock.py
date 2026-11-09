@@ -43,7 +43,13 @@ def _alter(s: str) -> tuple[str, str] | None:
 
 def respond(task: str, ctx: dict) -> dict:
     return {"generate": _generate, "solve": _solve, "review": _review, "pool": _pool, "prior": _prior,
-            "explain": _explain}[task](ctx)
+            "explain": _explain, "explain_check": _explain_check}[task](ctx)
+
+
+def _explain_check(ctx: dict) -> dict:
+    """데모: 늘 '문제없음'."""
+    return {"answer_ok": True, "your_answer": str(ctx["item"].get("answer") or ctx["draft"].get("answer_by_source", "")),
+            "explanation_ok": True, "issues": [], "fixed_explanation": ""}
 
 
 def _explain(ctx: dict) -> dict:

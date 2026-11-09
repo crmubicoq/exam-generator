@@ -99,6 +99,27 @@ for it in drafts:
             low = " · :red[믿기 어려운 출처(블로그 등)]" if s.get("low_trust") else ""
             st.markdown(f"- [{s.get('title') or s['url']}]({s['url']}) {s.get('publisher', '')} {s.get('date', '')} · {v}{low}  \n"
                         f"  “{s.get('quote', '')}”")
+        cc = d.get("cross_check")
+        b1, b2 = st.columns([1, 3], vertical_alignment="center")
+        if b1.button("Codex로 교차 확인", key=f"exx_{it['key']}", icon=":material/fact_check:", disabled=not d.get("explanation")):
+            with st.spinner("Codex가 정답·해설을 확인하는 중… (약 30초)"):
+                try:
+                    X.cross_check(p, llm_settings.load(), it["key"])
+                    st.rerun()
+                except Exception as e:  # noqa: BLE001
+                    st.error(f"Codex 확인 실패: {e} — Codex 로그인(Codex_로그인.bat)을 확인하세요")
+        b2.caption("다른 AI(Codex)가 정답과 해설을 따로 검수합니다. 웹 검색 해설은 꼭 받아 보세요"
+                   "(시험에서 2건 모두 빠진 핵심·과대 서술을 잡아냈습니다).")
+        if cc:
+            good = cc.get("answer_ok") and cc.get("explanation_ok")
+            (st.success if good else st.error)(
+                f"Codex 확인: 정답 {'맞음' if cc.get('answer_ok') else '다름 → ' + str(cc.get('your_answer'))} · "
+                f"해설 {'문제없음' if cc.get('explanation_ok') else '고칠 점 있음'}", icon=":material/fact_check:")
+            for x in cc.get("issues") or []:
+                st.markdown(f"- {x}")
+            if cc.get("fixed_explanation") and st.button("Codex 수정안을 해설 칸에 넣기", key=f"exf_{it['key']}"):
+                st.session_state[f"ex_{it['key']}"] = cc["fixed_explanation"]
+                st.rerun()
         ans = None
         if d.get("no_answer"):
             ans = st.text_input("정답(기출에 정답이 없어 근거로 제안한 값 — 고쳐서 적용할 수 있습니다)",

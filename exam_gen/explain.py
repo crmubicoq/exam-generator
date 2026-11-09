@@ -250,3 +250,35 @@ def start_job(project, settings, keys: list[str], web_fallback: bool) -> dict:
             job.update(status="error", error=str(e)[:300])
     threading.Thread(target=go, daemon=True, name=f"explain_{project.slug}").start()
     return job
+
+
+# ---------- Codex 교차 확인(다른 AI가 독립적으로 정답·해설 검수) ----------
+CHECK_SCHEMA = {"type": "object", "properties": {
+    "answer_ok": {"type": "boolean"}, "your_answer": {"type": "string"}, "explanation_ok": {"type": "boolean"},
+    "issues": {"type": "array", "items": {"type": "string"}}, "fixed_explanation": {"type": "string"}},
+    "required": ["answer_ok", "your_answer", "explanation_ok", "issues", "fixed_explanation"]}
+CHECK_SYSTEM = ("너는 평가문항 검수 전문가다. 다른 AI가 만든 기출문제의 정답과 해설을 독립적으로 검수한다. "
+                "정답이 맞는지, 해설에 사실 오류·부정확한 수치·조문 오인용·빠진 핵심이 없는지 엄격히 본다. "
+                "확실하지 않으면 issues에 '불확실'로 적는다. 해설에 문제가 있으면 fixed_explanation에 '~이다'체로 고친 해설을 쓰고, "
+                "문제가 없으면 빈 문자열로 둔다.")
+
+
+def cross_check(project, settings, key: str, provider: str = "codex_cli") -> dict:
+    """초안을 다른 AI(기본 Codex)로 교차 확인한다(2026-11-09 시험: 웹 해설 2건 모두 핵심 누락·과대 서술을 잡아냄)."""
+    it = project.item(key)
+    d = it.get("explain_draft") or {}
+    if not d.get("explanation"):
+        raise ValueError("확인할 해설 초안이 없습니다")
+    ans = str(it.get("answer") or "").strip() or str(d.get("answer_by_source") or "")
+    user = (render_prior(it) + ("(없음)" if not str(it.get("answer") or "").strip() else "")
+            + f"\n\n# 다른 AI가 제안한 정답: {ans}\n# 다른 AI의 해설\n{d['explanation']}\n"
+            + ("# 다른 AI가 남긴 근거\n" + "\n".join(f"- {s.get('publisher', '')} {s.get('date', '')}: {s.get('quote', '')}"
+                                                for s in d.get("sources", []))
+               + "\n".join(f"- 원고 p.{e.get('page')}: {e.get('quote', '')}" for e in d.get("evidence", []))))
+    client = LLMClient(settings)
+    r = client.structured(CHECK_SYSTEM, user, CHECK_SCHEMA, model="", task="explain_check",
+                          context={"item": it, "draft": d}, provider=provider)
+    d["cross_check"] = {**{k: r.get(k) for k in CHECK_SCHEMA["properties"]}, "provider": provider, "at": now()}
+    it["explain_draft"] = d
+    project.save_item(it, "explain_cross_check", {"answer_ok": r.get("answer_ok"), "explanation_ok": r.get("explanation_ok")})
+    return d["cross_check"]

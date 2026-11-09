@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import random
+import re
 import zlib
 
 KINDS: dict[str, dict] = {
@@ -40,6 +41,44 @@ def render_prior(it: dict) -> str:
     if it.get("explanation"):
         lines.append(f"해설: {it['explanation']}")
     return "\n".join(lines)
+
+
+_BLANK = re.compile(r"\(\s*\)")
+_SHORT_HEAD = re.compile(r"^다음 괄호 안에 들어갈 (?:용어|말)[^.]*\.\s*")
+
+
+def sentence_units(it: dict) -> list[str]:
+    """원본 유사 검사용 문장 단위: 보기·진술, 진위형 진술, 단답형은 빈칸에 정답을 채운 문장.
+    발문(묻는 말)은 같은 주제라 원래 비슷하므로 넣지 않는다."""
+    out = [c.get("text", "") if isinstance(c, dict) else str(c) for c in it.get("choices") or []]
+    out += [s.get("text", "") if isinstance(s, dict) else str(s) for s in it.get("statements") or []]
+    if it.get("type") == "ox":
+        out.append(it.get("stem", ""))
+    if it.get("type") == "short":
+        filled = _BLANK.sub(str(it.get("answer", "")), it.get("stem", ""))
+        out.append(_SHORT_HEAD.sub("", filled).strip("[] "))
+    return [u for u in out if len(_toks(u)) >= 4]
+
+
+def _toks(text: str) -> set[str]:
+    from .validate.dedup import _STOP, _stem
+    return {_stem(w) for w in re.findall(r"[0-9A-Za-z가-힣]+", text or "") if w not in _STOP and len(w) > 1}
+
+
+def sentence_similarity(new: dict, old: dict) -> tuple[float, str, str]:
+    """두 문항의 문장 단위 최대 유사도와 그 문장 쌍."""
+    from .validate.dedup import jaccard
+    best = (0.0, "", "")
+    for a in sentence_units(new):
+        ta = _toks(a)
+        for b in sentence_units(old):
+            s = jaccard(ta, _toks(b))
+            if s > best[0]:
+                best = (round(s, 2), a, b)
+    return best
+
+
+SENTENCE_BLOCK = 0.6  # 2026-11-09 실측 보정: 원본 정답 보기를 빈칸만 바꾼 문항 0.8, 통과시킬 변형 0.23~0.27
 
 
 def eligible(project) -> list[dict]:

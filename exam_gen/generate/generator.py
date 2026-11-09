@@ -341,15 +341,21 @@ class Pipeline:
         vo = s.get("variant_of")
         if not vo:
             return []
+        from ..variant import SENTENCE_BLOCK, sentence_similarity
         th = criteria()["thresholds"]
         tk = item.get("_tokens") or dedup.tokens(item)
         for e in self.existing:
             if e is item or not (e.get("key") == vo or (e.get("slot") or {}).get("variant_of") == vo):
                 continue
+            who = "원본 기출" if e.get("key") == vo else "같은 기출의 다른 변형"
             sc = dedup.jaccard(tk, e.get("_tokens") or dedup.tokens(e))
             if sc >= th["dedup_warn"]:
-                who = "원본 기출" if e.get("key") == vo else "같은 기출의 다른 변형"
                 return [f"G6: {who}과 문장이 너무 비슷함(유사도 {sc:.2f}) — 발문·보기 문장을 새로 쓰고 원본 표현을 그대로 쓰지 말 것"]
+            # 문항 전체가 달라도 보기·진술 한 줄을 거의 그대로 옮기거나 용어만 빈칸으로 바꾸면 원본을 외운 수험생이 맞힌다
+            s1, a, b = sentence_similarity(item, e)
+            if s1 >= SENTENCE_BLOCK:
+                return [f"G6: {who}의 문장을 거의 그대로 썼음(문장 유사도 {s1:.2f}) — \"{a[:50]}\" ≈ 원본 \"{b[:50]}\" "
+                        "— 원본 보기·진술을 옮기거나 용어만 빈칸으로 바꾸지 말고, 다른 원고 내용·관점으로 새로 쓸 것"]
         return []
 
     def _to_item(self, r: dict, s: dict, attempt: int) -> dict:

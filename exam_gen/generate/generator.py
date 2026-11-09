@@ -270,6 +270,12 @@ class Pipeline:
                     self.prog["manual"] += 1
                 continue
             item["status"] = "manual"
+            if s.get("variant_of"):  # 탈락한 변형 문항에도 원본 기출을 남긴다(검수에서 원본과 비교)
+                v = s["variant"]
+                src = self.p.item(s["variant_of"]) or {}
+                item["variant_of"] = s["variant_of"]
+                item["variant"] = {"kind": v["kind"], "ko": v["ko"], "prior_stem": src.get("stem", "")[:200],
+                                   "prior_source": src.get("prior_source", "")}
             self.p.save_item(item, "auto_manual", {"fails": item["validation"]["fails"]})
             with self.lock:
                 self.prog["manual"] += 1

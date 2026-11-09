@@ -31,6 +31,30 @@ if not priors:
     st.page_link("app_pages/prior.py", label="기출문제 등록으로 가기", icon=":material/history_edu:")
     st.stop()
 
+# ---------- 원고가 없을 때: 기출 해설로 근거 문서 만들기 ----------
+from exam_gen import prior_basis as PB  # noqa: E402
+
+_has_basis = any(s.get("filename") == f"{PB.TITLE}.pdf" for s in p.meta.get("sources", []))
+with st.expander("원고가 없을 때: 기출 해설로 근거 문서 만들기", icon=":material/description:",
+                 expanded=not p.pages and not _has_basis):
+    st.markdown("원고 없이 기출문제와 해설만 있으면, **해설을 모아 '근거 문서(PDF)'를 만들어 원고처럼 등록**합니다. "
+                "그러면 변형 문항의 근거를 해설에서 찾아 확인하고, 근거PDF에도 해설 위에 출처가 표시됩니다.")
+    st.caption("근거 문서에는 기출마다 **해설**과, 주어진 정답에서 **확실히 참인 내용**만 싣습니다(예: '옳지 않은 것' 문제의 "
+               "정답이 아닌 보기, 진위형 O 진술). 거짓 문장은 싣지 않습니다. **해설에 적힌 내용 안에서만** 변형할 수 있어서, "
+               "형식·방향 바꾸기는 잘 되지만 사례 바꾸기처럼 새 내용이 필요한 변형은 어렵습니다. 해설이 없는 기출은 먼저 "
+               "**해설 만들기**로 해설을 만드세요. AI를 쓰지 않습니다.")
+    _u = PB.usable(p)
+    if _has_basis:
+        st.info("이미 근거 문서를 등록했습니다. 해설을 더 만들었으면 원고 등록에서 근거 문서를 지우고 다시 만드세요.",
+                icon=":material/info:")
+    elif st.button(f"근거 문서 만들어 등록 (기출 {len(_u)}문항)", icon=":material/note_add:", disabled=not _u):
+        try:
+            _r = PB.register(p)
+            st.toast(f"근거 문서를 등록했습니다: 기출 {_r['linked']}문항 연결", icon=":material/check:")
+            st.rerun()
+        except ValueError as e:
+            st.error(str(e))
+
 elig = V.eligible(p)
 made = Counter(it.get("variant_of") for it in p.items() if it.get("variant_of") and it.get("status") != "deleted")
 if len(elig) < len(priors):

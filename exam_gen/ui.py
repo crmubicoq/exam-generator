@@ -195,7 +195,8 @@ MANAGE_MENU = [
     ("app_pages/projects.py", "folder_managed", "프로젝트 관리"),
 ]
 # 문제변형 시험판(feature/variant) 전용 메뉴
-VARIANT_MENU = [("app_pages/variant.py", "auto_fix_high", "기출 변형 출제 (시험)")]
+VARIANT_MENU = [("app_pages/explain.py", "edit_note", "해설 만들기 (시험)"),
+                ("app_pages/variant.py", "auto_fix_high", "기출 변형 출제 (시험)")]
 
 
 def _step_menu():

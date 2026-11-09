@@ -1,0 +1,8 @@
+# 기출문제
+{{ question }}
+{% if pages %}
+# 원고
+{% for pg in pages %}## [p.{{ pg.label }}]{% if pg.main %} ★ 이 문제와 가장 관련 있는 페이지{% endif %}
+{{ pg.text }}
+
+{% endfor %}{% endif %}

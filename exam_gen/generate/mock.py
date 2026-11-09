@@ -42,7 +42,22 @@ def _alter(s: str) -> tuple[str, str] | None:
 
 
 def respond(task: str, ctx: dict) -> dict:
-    return {"generate": _generate, "solve": _solve, "review": _review, "pool": _pool, "prior": _prior}[task](ctx)
+    return {"generate": _generate, "solve": _solve, "review": _review, "pool": _pool, "prior": _prior,
+            "explain": _explain}[task](ctx)
+
+
+def _explain(ctx: dict) -> dict:
+    """데모(문제변형 시험판): 원고 모드는 출제 대상 쪽 첫 문장을 근거로, 웹 모드는 가짜 출처 하나로 해설을 만든다."""
+    if ctx.get("web"):
+        return {"answer_check": "supported", "answer_by_source": "", "explanation": "정답은 데모 출처에 따른 것이다.",
+                "evidence": [], "sources": [{"url": "https://example.invalid/demo", "title": "데모 출처",
+                                             "publisher": "데모", "date": "", "quote": "데모 인용문"}], "note": "데모"}
+    p, g = ctx["project"], ctx["page"]
+    lines = [l["text"] for l in p.pages[g]["lines"] if len(l["text"].strip()) >= 15]
+    q = lines[0].strip() if lines else ""
+    return {"answer_check": "supported" if q else "not_found", "answer_by_source": "",
+            "explanation": f"정답의 근거는 원고의 다음 내용이다. {q}" if q else "",
+            "evidence": [{"page": p.pages[g]["label"], "quote": q}] if q else [], "sources": [], "note": "데모"}
 
 
 def _prior(ctx: dict) -> dict:

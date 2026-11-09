@@ -74,3 +74,85 @@ def test_variant_check_blocks_copy_of_original_but_not_same_concept():
     assert not pipe._variant_check(fresh, slot)
     # 원본 기출은 일반 G6 비교 대상에서 빠진다(같은 개념은 허용)
     assert all(e.get("key") != prior["key"] for e in pipe._dedup_others(slot))
+
+
+# ---------- 2단계: 해설 만들기 ----------
+def test_explain_manuscript_draft_and_apply():
+    from exam_gen import explain as X
+    p = _project_with_priors()
+    keys = [it["key"] for it in X.missing(p)]
+    assert len(keys) == 1  # 해설이 빈 기출(진위형)만
+    r = X.run(p, MOCK, keys, web_fallback=False)
+    assert r["ok"] == 1
+    d = p.item(keys[0])["explain_draft"]
+    assert d["mode"] == "manuscript" and d["evidence"][0]["level"] in ("L1", "L2") and d["explanation"]
+    it = X.apply(p, keys[0], None, who="검수자")
+    assert it["explanation"] and "explain_draft" not in it and it["explain_src"]["by"] == "검수자"
+    assert not X.missing(p)
+
+
+def test_explain_contradiction_and_unverified_web(monkeypatch):
+    from exam_gen import explain as X
+    from exam_gen.generate import mock
+    p = _project_with_priors()
+    key = X.missing(p)[0]["key"]
+    # 근거가 다른 답을 가리키면 해설을 쓰지 않는다
+    monkeypatch.setattr(mock, "_explain", lambda ctx: {"answer_check": "contradicts", "answer_by_source": "X",
+                                                       "explanation": "써서는 안 됨", "evidence": [], "sources": []})
+    X.run(p, MOCK, [key])
+    d = p.item(key)["explain_draft"]
+    assert d["status"] == "answer" and d["explanation"] == "" and "X" in d["problems"][0]
+    # 웹: 인용문이 본문에 있으면 확인, 블로그는 믿기 어려운 출처, 내려받기 실패는 '자동 확인 안 됨'
+    src = [{"url": "https://www.law.go.kr/a", "quote": "지연이체 서비스는 3시간 뒤 입금된다"},
+           {"url": "https://blog.naver.com/x", "quote": "지연이체 서비스는 3시간 뒤 입금된다"},
+           {"url": "https://gone.example/z", "quote": "아무 문장"}]
+    pages = {"https://www.law.go.kr/a": "<p>제1조 지연이체 서비스는\n3시간 뒤 입금된다.</p>",
+             "https://blog.naver.com/x": "지연이체 서비스는 3시간 뒤 입금된다"}
+    chk = X._check_web(src, fetch=lambda u: pages.get(u, ""))
+    assert chk[0]["verified"] is True and not chk[0]["low_trust"]
+    assert chk[1]["low_trust"] and chk[2]["verified"] is None
+    # 웹 모드 초안은 확인된 믿을 만한 출처가 없으면 '사람 확인 필요'
+    monkeypatch.setattr(mock, "_explain", lambda ctx: {"answer_check": "supported", "explanation": "해설이다.",
+                                                       "evidence": [], "sources": src[1:]})
+    X.discard(p, key)
+    it = p.item(key)
+    it["page"] = None
+    p.save_item(it, "test", {})
+    X.run(p, MOCK, [key], web_fallback=True, fetch=lambda u: pages.get(u, ""))
+    d = p.item(key)["explain_draft"]
+    assert d["mode"] == "web" and d["status"] == "check" and any("웹 검색 해설" in x for x in d["problems"])
+
+
+def test_explain_web_requires_claude_subscription():
+    import pytest
+    from exam_gen import explain as X
+    p = _project_with_priors()
+    with pytest.raises(ValueError):
+        X.run(p, LLMSettings(provider="codex_cli"), [X.missing(p)[0]["key"]], web_fallback=True)
+
+
+# ---------- 3단계: 원고 없이 기출+해설 → 근거 문서 ----------
+def test_prior_basis_document_and_variant_without_manuscript():
+    import uuid
+    from exam_gen import prior_basis as PB
+    from exam_gen.store import Project
+    p = Project.create("원고 없음", uuid.uuid4().hex[:8])
+    P.save(p, [
+        {"type": "mcq", "stem": "지연이체 서비스에 대한 설명으로 옳지 않은 것은?",
+         "choices": ["이체 후 3시간 뒤에 입금된다", "창구 거래에는 적용되지 않는다", "취소할 수 없다", "전자금융거래에 적용된다"],
+         "answer": "3", "explanation": "지연이체 서비스는 입금 전까지 취소할 수 있다. 전자금융거래에서 이체 후 3시간 뒤에 입금된다."},
+        {"type": "ox", "stem": "보이스피싱 피해금 환급은 피해구제 신청 후 진행된다.", "answer": "X", "explanation": ""},
+    ], "자체기출.xlsx")
+    mcq, ox = sorted(p.items(status=["prior"]), key=lambda x: x["key"])
+    assert "취소할 수 없다" not in PB.facts(mcq) and "창구 거래에는 적용되지 않는다" in PB.facts(mcq)
+    assert PB.facts(ox) == []  # 정답 X 진술은 근거에 넣지 않는다
+    assert [it["key"] for it in PB.usable(p)] == [mcq["key"]]
+    r = PB.register(p)
+    assert r["linked"] == 1 and r["skipped"] == 1
+    linked = p.item(mcq["key"])
+    assert linked["page"] is not None and "입금 전까지 취소할 수 있다" in p.page_text(linked["page"]).replace("\n", " ")
+    assert "취소할 수 없다" not in p.page_text(linked["page"])
+    # 근거 문서 위에서 변형 출제(모의)가 돈다
+    assert [it["key"] for it in V.eligible(p)] == [mcq["key"]]
+    b = V.start_variant(p, MOCK, [mcq["key"]], ["format"], background=False)
+    assert any(it.get("variant_of") == mcq["key"] for it in p.items(batch=b))

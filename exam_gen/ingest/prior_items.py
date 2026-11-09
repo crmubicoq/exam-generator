@@ -153,8 +153,10 @@ def _tokens(text: str) -> set[str]:
 
 def best_page(project, item: dict) -> int | None:
     """문제·보기·정답 단어가 가장 많이 겹치는 출제 대상 쪽(겹침이 너무 적으면 None)."""
-    q = _tokens(" ".join([item.get("stem", ""), *item.get("statements", []), *item.get("choices", []),
-                          item.get("answer", ""), item.get("explanation", "")]))
+    # 저장 전(문자열 목록)·저장 후({"text": …} 목록) 둘 다 받는다 — 객관식 기출을 먼저 올린 뒤 원고를 등록하면 오류가 났다
+    txt = lambda xs: [x.get("text", "") if isinstance(x, dict) else str(x) for x in xs or []]  # noqa: E731
+    q = _tokens(" ".join([item.get("stem", ""), *txt(item.get("statements")), *txt(item.get("choices")),
+                          str(item.get("answer", "")), item.get("explanation", "") or ""]))
     if not q:
         return None
     best, score = None, 0.0

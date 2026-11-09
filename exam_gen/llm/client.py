@@ -150,11 +150,14 @@ class LLMClient:
     def _agent_sdk(self, system, user, schema, *, model, task, context):
         from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
 
+        # 웹 검색은 '해설 만들기(웹 검색)'에서만 켠다(문제변형 시험판, context["web"]). 출제·검증은 지금처럼 도구 없음
+        web = bool(context.get("web"))
+        no = ["Bash", "Write", "Edit", "Read", "Glob", "Grep", "Task", "NotebookEdit", "TodoWrite"]
         opts = ClaudeAgentOptions(
-            system_prompt=system, model=model, max_turns=4, setting_sources=[],
-            allowed_tools=[], output_format={"type": "json_schema", "schema": schema},
-            disallowed_tools=["Bash", "Write", "Edit", "Read", "Glob", "Grep", "WebFetch", "WebSearch",
-                              "Task", "NotebookEdit", "TodoWrite"],
+            system_prompt=system, model=model, max_turns=16 if web else 4, setting_sources=[],
+            allowed_tools=["WebSearch", "WebFetch"] if web else [],
+            output_format={"type": "json_schema", "schema": schema},
+            disallowed_tools=no if web else no + ["WebFetch", "WebSearch"],
         )
 
         async def run():

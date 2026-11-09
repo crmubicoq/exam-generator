@@ -21,6 +21,7 @@ PAGES = {
                  st.Page("app_pages/appeal.py", title="이의신청 조회", icon=":material/gavel:"),
                  st.Page("app_pages/difficulty.py", title="난이도 기준", icon=":material/school:"),
                  st.Page("app_pages/variant.py", title="기출 변형 출제", icon=":material/auto_fix_high:"),
+                 st.Page("app_pages/explain.py", title="해설 만들기", icon=":material/edit_note:"),
                  st.Page("app_pages/evidence_window.py", title="원고 근거 새 창", icon=":material/open_in_new:",
                          url_path="evidence")],
 }

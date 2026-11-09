@@ -99,13 +99,18 @@ for it in drafts:
             low = " · :red[믿기 어려운 출처(블로그 등)]" if s.get("low_trust") else ""
             st.markdown(f"- [{s.get('title') or s['url']}]({s['url']}) {s.get('publisher', '')} {s.get('date', '')} · {v}{low}  \n"
                         f"  “{s.get('quote', '')}”")
+        ans = None
+        if d.get("no_answer"):
+            ans = st.text_input("정답(기출에 정답이 없어 근거로 제안한 값 — 고쳐서 적용할 수 있습니다)",
+                                value=str(d.get("answer_by_source") or ""), key=f"exn_{it['key']}",
+                                help="선다형은 보기 번호(1~4), 진위형은 O/X, 단답형은 용어")
         text = st.text_area("해설(고쳐서 적용할 수 있습니다)", value=d.get("explanation", ""), key=f"ex_{it['key']}", height=110)
-        need_ok = d["mode"] == "web" or d["status"] != "ok"
+        need_ok = d["mode"] == "web" or d["status"] != "ok" or d.get("no_answer")
         conf = st.checkbox("출처·근거를 직접 확인했습니다", key=f"exc_{it['key']}") if need_ok else True
         c1, c2 = st.columns(2)
         if c1.button("해설로 적용", key=f"exa_{it['key']}", type="primary", icon=":material/check:",
-                     disabled=not text.strip() or not who.strip() or not conf):
-            X.apply(p, it["key"], text, who.strip())
+                     disabled=not text.strip() or not who.strip() or not conf or (ans is not None and not ans.strip())):
+            X.apply(p, it["key"], text, who.strip(), answer=ans)
             st.toast(f"{it['key']} 해설을 적용했습니다.", icon=":material/check:")
             st.rerun()
         if c2.button("초안 버리기", key=f"exd_{it['key']}", icon=":material/delete:"):

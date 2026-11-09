@@ -7,6 +7,9 @@
   - supported: 근거가 주어진 정답을 뒷받침한다 → 해설을 쓴다.
   - contradicts: 근거가 다른 답을 가리킨다 → 해설을 쓰지 않고, answer_by_source에 근거가 가리키는 답을, note에 이유를 쓴다.
   - not_found: 근거를 찾지 못했다 → 해설을 쓰지 않는다(빈 문자열).
+- 정답이 주어지지 않은 문제(정답: 없음)는 근거로 정답을 찾는다. 찾으면 answer_check를 supported로 하고,
+  answer_by_source에 정답(선다형은 보기 번호 숫자, 진위형은 O/X, 단답형은 용어)을 적고 그 정답에 맞는 해설을 쓴다.
+  근거로 정답을 하나로 정할 수 없으면 not_found로 하고 note에 이유를 쓴다.
 {% if web %}
 # 근거: 웹 검색
 - 원고가 없어 웹에서 근거를 찾는다. WebSearch로 찾고, 필요하면 WebFetch로 본문을 확인한다.

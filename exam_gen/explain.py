@@ -117,13 +117,20 @@ def explain_one(client: LLMClient, settings, project, item: dict, web: bool = Fa
     g = item.get("page")
     pages = _pages_for(project, g) if (g is not None and not web) else []
     system = render("explain_system.j2", web=web)
-    user = render("explain_user.j2", question=render_prior(item), pages=pages)
+    no_answer = not str(item.get("answer") or "").strip()
+    q = render_prior(item) + ("(없음 — 근거로 정답을 찾을 것)" if no_answer else "")
+    user = render("explain_user.j2", question=q, pages=pages)
     res = client.structured(system, user, SCHEMA, model=settings.model_generate, task="explain",
                             context={"project": project, "page": g, "item": item, "web": web})
     draft = {"mode": "web" if web else "manuscript", "at": now(),
              "answer_check": res.get("answer_check", "not_found"), "answer_by_source": res.get("answer_by_source", ""),
              "explanation": (res.get("explanation") or "").strip(), "note": res.get("note", ""),
-             "evidence": [], "sources": [], "problems": []}
+             "evidence": [], "sources": [], "problems": [], "no_answer": no_answer}
+    if no_answer and draft["answer_check"] == "contradicts":
+        draft["answer_check"] = "supported"  # 비교할 정답이 없으므로 '다름'이 아니라 '제안'
+    if no_answer and draft["answer_check"] == "supported" and not str(draft["answer_by_source"]).strip():
+        draft["answer_check"] = "not_found"
+        draft["problems"].append("정답을 제안하지 못했습니다")
     if draft["answer_check"] == "contradicts":
         draft["status"] = "answer"
         draft["problems"].append(f"근거가 가리키는 답이 주어진 정답과 다릅니다: {draft['answer_by_source'] or '(미기재)'}"
@@ -152,6 +159,10 @@ def explain_one(client: LLMClient, settings, project, item: dict, web: bool = Fa
             else:
                 draft["status"], draft["explanation"] = "none", ""
                 draft["problems"].append("근거 문장을 원고에서 찾지 못해 해설을 쓰지 않았습니다")
+    if no_answer and draft.get("status") == "ok":
+        draft["status"] = "check"
+    if no_answer and draft["answer_check"] == "supported":
+        draft["problems"].insert(0, f"기출에 정답이 없어 근거로 정답을 제안했습니다: {draft['answer_by_source']} — 정답과 해설을 함께 확인하세요")
     return draft
 
 
@@ -190,13 +201,20 @@ def run(project, settings, keys: list[str], web_fallback: bool = False, progress
     return n
 
 
-def apply(project, key: str, text: str | None = None, who: str = "") -> dict:
-    """초안(또는 사람이 고친 text)을 해설로 적용한다. 근거·출처 기록은 explain_src에 남긴다."""
+def apply(project, key: str, text: str | None = None, who: str = "", answer: str | None = None) -> dict:
+    """초안(또는 사람이 고친 text)을 해설로 적용한다. 정답이 없던 기출은 제안(또는 사람이 고친) 정답도 함께 넣는다.
+    근거·출처 기록은 explain_src에 남긴다."""
     it = project.item(key)
     d = it.get("explain_draft") or {}
     body = (text if text is not None else d.get("explanation", "")).strip()
     if not body:
         raise ValueError("해설 내용이 비어 있습니다")
+    if d.get("no_answer") and not str(it.get("answer") or "").strip():
+        ans = (answer if answer is not None else str(d.get("answer_by_source") or "")).strip()
+        if not ans:
+            raise ValueError("정답이 비어 있습니다")
+        it["answer"] = ans.upper() if it.get("type") == "ox" else ans
+        it["answer_src"] = {"mode": d.get("mode"), "proposed": d.get("answer_by_source"), "by": who, "at": now()}
     it["explanation"] = body
     it["explain_src"] = {"mode": d.get("mode"), "evidence": d.get("evidence", []), "sources": d.get("sources", []),
                          "edited": text is not None and text.strip() != d.get("explanation", "").strip(),

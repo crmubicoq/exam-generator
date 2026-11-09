@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import re
 import tempfile
 from pathlib import Path
 
@@ -33,9 +34,16 @@ def facts(it: dict) -> list[str]:
         ch = [c["text"] for c in it.get("choices") or [] if c.get("text")]
         if not ans.isdigit() or not (1 <= int(ans) <= len(ch)):
             return []
+        if not all(_is_sentence(c) for c in ch):
+            return []  # 보기가 이름·용어뿐이면(예: '비영업대금의 이익') 참·거짓 문장이 아니다 — 해설만 싣는다
         k = int(ans) - 1
         return [ch[k]] if _is_positive(it) else [c for i, c in enumerate(ch) if i != k]
     return []
+
+
+def _is_sentence(text: str) -> bool:
+    """서술 문장인지('~다', '~다.' 로 끝남)."""
+    return bool(re.search(r"다[.\s)]*$", (text or "").strip()))
 
 
 def usable(project) -> list[dict]:

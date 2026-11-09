@@ -156,3 +156,31 @@ def test_prior_basis_document_and_variant_without_manuscript():
     assert [it["key"] for it in V.eligible(p)] == [mcq["key"]]
     b = V.start_variant(p, MOCK, [mcq["key"]], ["format"], background=False)
     assert any(it.get("variant_of") == mcq["key"] for it in p.items(batch=b))
+
+
+def test_explain_proposes_answer_when_missing_and_basis_skips_noun_choices(monkeypatch):
+    import uuid
+    from exam_gen import explain as X
+    from exam_gen import prior_basis as PB
+    from exam_gen.generate import mock
+    from exam_gen.store import Project
+    p = Project.create("정답 없음", uuid.uuid4().hex[:8])
+    P.save(p, [{"type": "mcq", "stem": "원천징수 세율이 가장 높은 것은?",
+                "choices": ["비영업대금의 이익", "비실명 금융자산에 대한 이자", "잉여금의 배당", "인정배당"],
+                "answer": "", "explanation": ""}], "기출.txt")
+    key = p.items(status=["prior"])[0]["key"]
+    seen = {}
+
+    def fake(ctx):
+        seen["web"] = ctx.get("web")
+        return {"answer_check": "supported", "answer_by_source": "2", "explanation": "비실명 이자는 90%로 가장 높다.",
+                "evidence": [], "sources": [{"url": "https://www.law.go.kr/a", "quote": "비실명 이자 90"}]}
+    monkeypatch.setattr(mock, "_explain", fake)
+    X.run(p, MOCK, [key], web_fallback=True, fetch=lambda u: "비실명 이자 90 퍼센트")
+    d = p.item(key)["explain_draft"]
+    assert seen["web"] and d["no_answer"] and d["answer_by_source"] == "2"
+    assert d["status"] == "check" and "정답을 제안" in d["problems"][0]  # 정답 제안은 늘 사람 확인
+    it = X.apply(p, key, None, who="검수자")
+    assert it["answer"] == "2" and it["answer_src"]["proposed"] == "2"
+    assert PB.facts(it) == []  # 보기가 이름뿐이면 참 내용으로 쓰지 않는다
+    assert [x["key"] for x in PB.usable(p)] == [key]  # 해설은 있으므로 근거 문서에는 들어간다

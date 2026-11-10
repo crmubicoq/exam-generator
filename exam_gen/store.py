@@ -579,16 +579,20 @@ class Project:
         nums = [int(s["sid"][1:]) for b in self.batches() for s in b["slots"] if s["sid"][1:].isdigit()]
         return max(nums, default=0) + 1
 
+    @staticmethod
+    def _next_k(c) -> str:
+        """다음 문항 키. 행 수(COUNT)로 정하면 기출(P…)을 지운 뒤 기존 K 키와 겹쳐 문항을 덮어쓴다(2026-11-10 큰 표본 시험에서 발견)."""
+        nums = [int(k[1:]) for (k,) in c.execute("SELECT key FROM items WHERE key LIKE 'K%'") if k[1:].isdigit()]
+        return f"K{max(nums, default=0) + 1:05d}"
+
     def next_key(self) -> str:
         with self._conn() as c:
-            n = c.execute("SELECT COUNT(*) FROM items").fetchone()[0]
-        return f"K{n + 1:05d}"
+            return self._next_k(c)
 
     def save_item(self, item: dict, event: str | None = None, detail: dict | None = None) -> dict:
         with _LOCK, self._conn() as c:
             if not item.get("key"):
-                n = c.execute("SELECT COUNT(*) FROM items").fetchone()[0]
-                item["key"] = f"K{n + 1:05d}"
+                item["key"] = self._next_k(c)
                 item["created"] = now()
             item["updated"] = now()
             c.execute("INSERT OR REPLACE INTO items VALUES(?,?,?,?,?,?,?,?,?,?)",

@@ -269,3 +269,18 @@ def test_web_explanation_auto_cross_check(monkeypatch):
     k2 = X.missing(p2)[0]["key"]
     X.run(p2, MOCK, [k2])
     assert "cross_check" not in p2.item(k2)["explain_draft"]
+
+
+def test_new_keys_do_not_overwrite_after_prior_rows_deleted():
+    """기출(P…) 행을 지운 뒤 새 문항 키가 기존 K 키와 겹쳐 덮어쓰던 버그(main에도 있음, v1.1.1 예정)."""
+    import uuid
+    from exam_gen.store import Project
+    p = Project.create("키 겹침 테스트", uuid.uuid4().hex[:8])
+    for i in range(3):
+        p.save_item({"key": f"P{i + 1:05d}", "status": "prior", "stem": f"기출 {i}"})
+    for i in range(3):
+        p.save_item({"status": "warn", "stem": f"문항 {i}"})
+    p.delete_items(["P00001", "P00002", "P00003"])
+    new = p.save_item({"status": "warn", "stem": "새 문항"})
+    assert new["key"] == "K00004"
+    assert len(p.items()) == 4

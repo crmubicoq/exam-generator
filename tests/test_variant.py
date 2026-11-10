@@ -207,3 +207,63 @@ def test_sentence_level_original_copy_is_blocked_and_g5_sees_original():
     X.run(p, MOCK, [key])
     cc = X.cross_check(p, MOCK, key, provider="mock")
     assert cc["answer_ok"] and p.item(key)["explain_draft"]["cross_check"]["provider"] == "mock"
+
+
+# ---------- 2026-11-10 보완 ----------
+def test_short_distractor_asks_other_term_and_same_term_blocked():
+    import uuid
+    from exam_gen.store import Project
+    p = Project.create("단답 변형", uuid.uuid4().hex[:8])
+    sid = p.add_source(SAMPLE_PDF)["id"]
+    p.set_page_map(sid, 17, "printed", True)
+    P.save(p, [{"type": "short", "stem": "다음 괄호 안에 들어갈 용어를 작성하시오. [" + p.page_text(3)[:60] + " (     )]",
+                "answer": "기억 보조 장치", "explanation": "해설이다."}], "자체기출.xlsx")
+    key = V.eligible(p)[0]["key"]
+    s = V.variant_slots(p, [key], ["distractor"])[0]
+    assert s["type"] == "short" and "기억 보조 장치" in s["variant"]["guide"] and "다른 용어" in s["variant"]["guide"]
+    pipe = gen.Pipeline(p, MOCK, 0, [s], {**criteria()["defaults"]})
+    same = {"type": "short", "answer": "기억 보조 장치", "stem": "다음 괄호 안에 들어갈 용어를 작성하시오. [전혀 다른 문장으로 쓴 지문이다 (     )]",
+            "choices": [], "statements": [], "explanation": "", "key_point": ""}
+    assert any("같은 용어" in f for f in pipe._variant_check(same, s))
+
+
+def test_original_explanation_sentence_reuse_blocked_except_basis_mode():
+    old = {"status": "prior", "type": "mcq", "choices": [], "statements": [],
+           "explanation": "정답은 2번이다. 공모 적격집합투자기구의 과세대상 이익은 원칙적으로 배당소득으로 과세되는 것이다."}
+    new = {"type": "short", "answer": "배당소득", "choices": [], "statements": [],
+           "stem": "다음 괄호 안에 들어갈 용어를 작성하시오. [공모 적격집합투자기구의 과세대상 이익은 원칙적으로 (     )(으)로 과세된다.]"}
+    assert V.sentence_similarity(new, old)[0] >= V.SENTENCE_BLOCK
+    assert V.sentence_similarity(new, {**old, "basis_page": {"idx": 0}})[0] < V.SENTENCE_BLOCK  # 해설이 유일한 근거인 모드
+
+
+def test_variant_copy_rejected_in_code_gates_before_ai():
+    p = _project_with_priors()
+    prior = V.eligible(p)[0]
+    s = V.variant_slots(p, [prior["key"]], ["distractor"])[0]
+    pipe = gen.Pipeline(p, MOCK, 0, [s], {**criteria()["defaults"]})
+    copy_item = {"type": "mcq", "stem": prior["stem"], "statements": [], "answer": "1", "explanation": "",
+                 "choices": [{"text": c["text"], "is_true": False} for c in prior["choices"]], "evidence": [], "key_point": ""}
+    pipe_fails = pipe._variant_check(copy_item, s)
+    assert pipe_fails  # 코드 관문에서 바로 걸러 G4·G5 호출을 쓰지 않는다
+    import inspect
+    assert "_variant_check" in inspect.getsource(gen.Pipeline._code_gates)
+
+
+def test_web_explanation_auto_cross_check(monkeypatch):
+    from exam_gen import explain as X
+    from exam_gen.generate import mock
+    p = _project_with_priors()
+    key = X.missing(p)[0]["key"]
+    it = p.item(key)
+    it["page"] = None
+    p.save_item(it, "test", {})
+    monkeypatch.setattr(mock, "_explain_check", lambda ctx: {"answer_ok": False, "your_answer": "X", "explanation_ok": False,
+                                                             "issues": ["핵심 누락"], "fixed_explanation": "고친 해설이다."})
+    X.run(p, MOCK, [key], web_fallback=True, fetch=lambda u: "")
+    d = p.item(key)["explain_draft"]
+    assert d["cross_check"]["issues"] == ["핵심 누락"] and d["status"] == "answer" and "Codex 교차 확인" in d["problems"][0]
+    # 원고 해설은 기본으로 자동 확인하지 않는다
+    p2 = _project_with_priors()
+    k2 = X.missing(p2)[0]["key"]
+    X.run(p2, MOCK, [k2])
+    assert "cross_check" not in p2.item(k2)["explain_draft"]

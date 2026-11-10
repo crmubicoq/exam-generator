@@ -31,6 +31,10 @@ with st.container(border=True):
     st.markdown("#### :material/play_arrow: 해설 초안 만들기")
     todo = [it for it in missing if not it.get("explain_draft")]
     no_page = sum(1 for it in todo if it.get("page") is None)
+    cross_all = st.toggle("원고 해설도 **Codex로 자동 교차 확인**", value=False,
+                          help="웹 검색 해설과 정답 제안은 늘 자동으로 교차 확인합니다.")
+    st.caption("웹 검색으로 만든 해설과, 정답이 없어 제안한 정답은 **Codex가 자동으로 다시 확인**합니다(문항당 약 30초 추가). "
+               "원고 해설까지 확인하려면 위 스위치를 켜세요. Codex 로그인이 필요합니다.")
     web = st.toggle("원고에서 근거를 못 찾으면 **웹 검색**으로 찾기", value=False,
                     help="Claude 구독 방식에서만 됩니다.")
     st.caption("웹 검색을 켜면 문항 내용이 검색어로 외부에 나갑니다. **회사 보안 정책상 괜찮은지** 확인한 뒤 켜세요. "
@@ -43,7 +47,7 @@ with st.container(border=True):
     if st.button(f"해설 초안 만들기 ({int(n) if todo else 0}문항)", type="primary", icon=":material/auto_awesome:",
                  disabled=not todo or bool(running)):
         try:
-            X.start_job(p, llm_settings.load(), [it["key"] for it in todo[:int(n)]], web)
+            X.start_job(p, llm_settings.load(), [it["key"] for it in todo[:int(n)]], web, "all" if cross_all else "web")
             st.rerun()
         except ValueError as e:
             st.error(str(e))

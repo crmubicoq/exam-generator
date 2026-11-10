@@ -13,7 +13,7 @@ PROJECTS_DIR = Path(os.environ.get("EXAM_GEN_PROJECTS", ROOT_DIR / "projects"))
 DATA_DIR = ROOT_DIR / "data"
 TEMPLATE_XLSX = PKG_DIR / "templates" / "excel_template.xlsx"
 PROMPTS_DIR = PKG_DIR / "llm" / "prompts"
-PROMPT_VERSION = "2026-11-09.variant2"  # 문제변형 시험판: 기출 변형 슬롯 + 원본 재사용 금지·G5 원본 유사 판정
+PROMPT_VERSION = "2026-11-10.variant3"  # 문제변형 시험판: 기출 변형 슬롯 + 원본 재사용 금지·G5 원본 유사 판정
 
 
 @lru_cache(maxsize=1)

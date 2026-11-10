@@ -60,6 +60,14 @@ def sentence_units(it: dict) -> list[str]:
     return [u for u in out if len(_toks(u)) >= 4]
 
 
+def explanation_units(it: dict) -> list[str]:
+    """원본 해설 문장(원본 유사 검사용). 원고 없이 해설로 만든 근거 문서 모드(basis_page)는 해설이 유일한 근거라 빼다."""
+    if it.get("basis_page"):
+        return []
+    parts = re.split(r"(?<=다)[.]\s*", it.get("explanation") or "")
+    return [x.strip() for x in parts if len(_toks(x)) >= 4]
+
+
 def _toks(text: str) -> set[str]:
     from .validate.dedup import _STOP, _stem
     return {_stem(w) for w in re.findall(r"[0-9A-Za-z가-힣]+", text or "") if w not in _STOP and len(w) > 1}
@@ -69,9 +77,10 @@ def sentence_similarity(new: dict, old: dict) -> tuple[float, str, str]:
     """두 문항의 문장 단위 최대 유사도와 그 문장 쌍."""
     from .validate.dedup import jaccard
     best = (0.0, "", "")
+    olds = sentence_units(old) + (explanation_units(old) if old.get("status") == "prior" else [])
     for a in sentence_units(new):
         ta = _toks(a)
-        for b in sentence_units(old):
+        for b in olds:
             s = jaccard(ta, _toks(b))
             if s > best[0]:
                 best = (round(s, 2), a, b)
@@ -137,10 +146,22 @@ def variant_slots(project, keys: list[str], kinds: list[str], per: int = 1, leve
                 s = {"sid": f"S{start + len(out):04d}", "page": g, "chasi": pages[g]["chasi"],
                      "label": pages[g]["label"], **_target(it, kind, level, rng)}
                 s["variant_of"] = key
-                s["variant"] = {"kind": kind, "ko": KINDS[kind]["ko"], "guide": KINDS[kind]["guide"],
+                s["variant"] = {"kind": kind, "ko": KINDS[kind]["ko"], "guide": _guide(it, kind, s["type"]),
                                 "old": render_prior(it), "n": k + 1}
                 out.append(s)
     return out
+
+
+def _guide(prior: dict, kind: str, new_type: str) -> str:
+    """변형 방법 안내. 단답형·진위형에는 '보기'가 없으므로 그 유형에 맞게 바꾼다(2026-11-09 시험: 단답형에 '보기 새로 만들기'를
+    쓰니 같은 용어를 다시 물어 C 판정)."""
+    g = KINDS[kind]["guide"]
+    if kind == "distractor" and new_type == "short":
+        return ("원본 기출과 같은 단원·주제를 묻되, 원본 정답 용어(" + str(prior.get("answer", "")) + ")가 아닌 원고의 다른 용어를 "
+                "정답으로 묻는다. 원본 해설에 나온 예시·설명 문장을 빈칸 지문으로 쓰지 않는다.")
+    if kind == "distractor" and new_type == "ox":
+        return "원본 기출과 같은 주제에서, 원본 진술과 다른 원고 내용을 진술로 삼아 새로 묻는다(원본 진술을 부정형으로 바꾸기만 하지 않는다)."
+    return g
 
 
 def estimate(n_slots: int, settings) -> dict:

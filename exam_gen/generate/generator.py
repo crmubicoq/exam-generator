@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import ctypes
+import re
 import os
 import threading
 import time
@@ -348,6 +349,9 @@ class Pipeline:
         if not vo:
             return []
         from ..variant import SENTENCE_BLOCK, sentence_similarity
+        src = self.p.item(vo) or {}
+        if item.get("type") == "short" and src.get("type") == "short" and                 re.sub(r"\s", "", str(item.get("answer", ""))) == re.sub(r"\s", "", str(src.get("answer", ""))):
+            return [f"G6: 원본 기출과 같은 용어({src.get('answer')})를 다시 묻는 단답형 — 원고의 다른 용어를 정답으로 물을 것"]
         th = criteria()["thresholds"]
         tk = item.get("_tokens") or dedup.tokens(item)
         for e in self.existing:
@@ -417,7 +421,11 @@ class Pipeline:
                     self.prog["first_try"]["items"] += 1
                     self.prog["first_try"]["g2_pass"] += 0 if ef else 1
         rf, rw = rules.check(item)
-        return fails + rf, warns + rw
+        fails = fails + rf
+        if s.get("variant_of") and not fails:
+            with self.lock:
+                fails += self._variant_check(item, s)  # 원본·같은 기출 변형과 문장 유사 — AI 호출 전에 거른다
+        return fails, warns + rw
 
     def _llm_gates(self, cands, feedback, last, failed):
         """G4→G5→G6. 통과한 (item, slot) 목록을 반환하고, 도중에 중지되면 None을 반환한다."""

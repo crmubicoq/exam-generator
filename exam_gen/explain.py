@@ -167,8 +167,10 @@ def explain_one(client: LLMClient, settings, project, item: dict, web: bool = Fa
 
 
 def run(project, settings, keys: list[str], web_fallback: bool = False, progress=None, should_stop=None,
-        fetch=fetch_text) -> dict:
-    """keys마다: 원고 쪽이 있으면 원고로 → (선택) 확인되지 않으면 웹 검색. 초안은 item['explain_draft']에 저장."""
+        fetch=fetch_text, cross: str = "web") -> dict:
+    """keys마다: 원고 쪽이 있으면 원고로 → (선택) 확인되지 않으면 웹 검색. 초안은 item['explain_draft']에 저장.
+    cross: 'web'(기본 — 웹 검색 해설·정답 제안은 Codex로 자동 교차 확인) / 'all' / 'none'.
+    2026-11-09 시험에서 웹 해설 2건 모두 Codex가 핵심 누락을 잡아내 기본 흐름으로 넣었다."""
     if web_fallback and settings.provider_for("generate") not in ("claude_agent_sdk", "mock"):
         raise ValueError("웹 검색 해설은 'Claude 구독' 방식에서만 쓸 수 있습니다(AI 설정에서 출제 공급자를 확인하세요)")
     client = LLMClient(settings)
@@ -194,11 +196,40 @@ def run(project, settings, keys: list[str], web_fallback: bool = False, progress
                      "problems": ["원고 쪽이 연결되지 않았습니다(원고 등록·기출 쪽 다시 연결, 또는 웹 검색 사용)"]}
         it["explain_draft"] = draft
         project.save_item(it, "explain_draft", {"mode": draft["mode"], "status": draft["status"]})
+        if draft.get("explanation") and (cross == "all" or (cross == "web" and (draft["mode"] == "web" or draft.get("no_answer")))):
+            _auto_cross(project, settings, key)
+            draft = project.item(key)["explain_draft"]
         n[draft["status"]] += 1
         if progress:
             progress(i + 1, len(keys))
     project.log("explain_run", {k: v for k, v in n.items()})
     return n
+
+
+def _auto_cross(project, settings, key: str):
+    """자동 교차 확인. 정답이 다르다고 하면 '정답 확인 필요', 해설에 고칠 점이 있으면 '사람 확인 필요'로 내린다.
+    Codex를 쓸 수 없으면(로그인·설치) 초안은 그대로 두고 문제 목록에 남긴다."""
+    provider = "mock" if settings.provider_for("generate") == "mock" else "codex_cli"
+    it = project.item(key)
+    d = it["explain_draft"]
+    try:
+        cc = cross_check(project, settings, key, provider=provider)
+    except Exception as e:  # noqa: BLE001
+        d["problems"].append(f"Codex 자동 교차 확인 실패: {str(e)[:150]} — 화면에서 [Codex로 교차 확인]을 다시 누르세요")
+        it["explain_draft"] = d
+        project.save_item(it, "explain_cross_fail", {})
+        return
+    it = project.item(key)
+    d = it["explain_draft"]
+    if not cc.get("answer_ok"):
+        d["status"] = "answer"
+        d["problems"].insert(0, f"Codex 교차 확인: 정답이 다르다고 판정 → {cc.get('your_answer')} — 정답을 직접 확인하세요")
+    elif not cc.get("explanation_ok"):
+        if d["status"] == "ok":
+            d["status"] = "check"
+        d["problems"].insert(0, "Codex 교차 확인: 해설에 고칠 점이 있습니다 — 아래 지적과 수정안을 보세요")
+    it["explain_draft"] = d
+    project.save_item(it, "explain_cross_auto", {"answer_ok": cc.get("answer_ok"), "explanation_ok": cc.get("explanation_ok")})
 
 
 def apply(project, key: str, text: str | None = None, who: str = "", answer: str | None = None) -> dict:
@@ -234,7 +265,7 @@ def discard(project, key: str):
 JOBS: dict[str, dict] = {}
 
 
-def start_job(project, settings, keys: list[str], web_fallback: bool) -> dict:
+def start_job(project, settings, keys: list[str], web_fallback: bool, cross: str = "web") -> dict:
     job = JOBS.get(project.slug)
     if job and job["status"] == "running":
         return job
@@ -244,7 +275,7 @@ def start_job(project, settings, keys: list[str], web_fallback: bool) -> dict:
     def go():
         try:
             r = run(project, settings, keys, web_fallback, progress=lambda i, t: job.update(done=i),
-                    should_stop=lambda: job["stop"])
+                    should_stop=lambda: job["stop"], cross=cross)
             job.update(result=r, status="stopped" if r["stopped"] else "done")
         except Exception as e:  # noqa: BLE001
             job.update(status="error", error=str(e)[:300])

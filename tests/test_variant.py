@@ -45,6 +45,7 @@ def test_variant_slots_targets():
                   feedback=[], revise=[], variant=[{"sid": "S0001", "type_ko": "단답형", **by[(mcq, "format")]["variant"]}])
     assert "기출 변형 슬롯" in user and "정답: 2" in user and "형식 바꾸기 → 단답형" in user
     assert "항목 바꾸기" in user and "상식으로 걸러지는 오답" in user  # 2026-11-10: 변형 정답 단서 줄이기
+    assert "원고 기준을 묻는다" in user and "원고 개념으로 명시" in V.KINDS["case"]["guide"]  # 상식 단서 대응 (가)
 
 
 def test_variant_batch_with_mock_records_origin():

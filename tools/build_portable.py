@@ -126,13 +126,23 @@ def main(argv=None):
     if sys.platform != "win32":
         raise SystemExit("Windows에서 실행하세요.")
     sys.path.insert(0, str(ROOT))
-    from exam_gen.version import APP_VERSION  # 파일 이름에 프로그램 버전(날짜보다 덜 헷갈림)
+    from exam_gen.version import APP_VERSION, VARIANT_BUILD  # 파일 이름에 프로그램 버전(날짜보다 덜 헷갈림)
     stamp = f"v{APP_VERSION}"
+    name = "출제도구"
+    if VARIANT_BUILD:
+        # 문제변형 시험판(정한 시험 사용자에게만): 기존 설치 폴더·ZIP과 이름이 겹치지 않게 하고,
+        # 기존 설치에 덮어쓰지 않도록 '프로그램만' ZIP은 만들지 않는다
+        name, stamp = "출제도구_문제변형", f"문제변형시험판_v{APP_VERSION}"
+        if a.app_only:
+            raise SystemExit("문제변형 시험판은 '프로그램만' ZIP을 만들지 않습니다(기존 설치에 덮어쓰기 방지). 전체 휴대용으로 만드세요.")
     DIST.mkdir(exist_ok=True)
-    stage = DIST / "출제도구"  # 풀었을 때 경로가 짧도록(윈도우 경로 길이 제한)
+    stage = DIST / name  # 풀었을 때 경로가 짧도록(윈도우 경로 길이 제한)
     shutil.rmtree(stage, ignore_errors=True)
     stage.mkdir(parents=True)
     _git_files(stage)
+    if VARIANT_BUILD:
+        # 원고·문항 문장을 인용한 시험 기록은 패키지에 넣지 않는다
+        (stage / "docs" / "문제변형_시험기록.md").unlink(missing_ok=True)
     if a.app_only:
         _zip(stage, DIST / f"출제도구_{stamp}_프로그램만.zip")
     else:

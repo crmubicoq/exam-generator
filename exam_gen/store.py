@@ -415,7 +415,7 @@ class Project:
             return new_g.get(old_key.get(g)) if g is not None else None
 
         lost_n = 0
-        for it in self.items(status=["approved", "auto_pass", "warn", "manual", "deleted", "prior"]):
+        for it in self.items(status=["approved", "auto_pass", "warn", "manual", "hold", "deleted", "prior"]):
             before = json.dumps(it, ensure_ascii=False, sort_keys=True)
             touches = relocate and (old_src.get(it.get("page")) == relocate or any(
                 old_src.get((e.get("match") or {}).get("g")) == relocate for e in it.get("evidence") or []))
@@ -515,6 +515,14 @@ class Project:
         """LLM에 주는 페이지 텍스트. PPTX는 띄어쓰기가 보존된 슬라이드 원문을 쓴다."""
         pg = self.pages[g]
         return pg.get("alt_text") or content_text(pg["lines"])
+
+    def item_source_text(self, item: dict) -> str:
+        """문항의 근거 원고 쪽(출제 쪽·근거 인용문이 찾아진 쪽) 글자를 이어 붙인다 — 규칙 검사의 원고 용어 예외용."""
+        gs = set(item.get("source_pages") or []) | {e["match"]["g"] for e in item.get("evidence") or [] if e.get("match")}
+        if item.get("page") is not None:
+            gs.add(item["page"])
+        n = len(self.pages)
+        return "\n".join(self.page_text(g) for g in sorted(gs) if isinstance(g, int) and 0 <= g < n)
 
     @property
     def manuscript_path(self) -> Path:

@@ -9,8 +9,8 @@
 """
 from __future__ import annotations
 
-APP_VERSION = "1.1.0"
-RELEASE_DATE = "2026-11-06"
+APP_VERSION = "1.2.0"
+RELEASE_DATE = "2026-11-13"
 
 
 VARIANT_BUILD = True  # feature/variant 브랜치(문제변형 시험판) — 배포하지 않는다

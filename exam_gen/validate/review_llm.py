@@ -18,7 +18,7 @@ def review(client, settings, project, items: list[dict], objectives: str = "") -
     def call(sub_items, sub_ids):
         user = ("# 학습목표\n" + (objectives or "(제공되지 않음)") + "\n\n# 원고 발췌\n" + excerpt(project, sub_items)
                 + "\n\n# 문항 (정답·해설·근거 포함)\n"
-                + "\n\n".join(present(it, i, with_key=True) for it, i in zip(sub_items, sub_ids)))
+                + "\n\n".join(present(it, i, with_key=True) + _variant_note(it) for it, i in zip(sub_items, sub_ids)))
         return client.structured(render("review_system.j2", rubric=difficulty_policy.rubric(project),
                                         policy_status=_policy_status(project)), user, REVIEW_SCHEMA, model=settings.model_review,
                                  task="review", context={"items": sub_items, "ids": sub_ids})
@@ -71,6 +71,17 @@ def review(client, settings, project, items: list[dict], objectives: str = "") -
                 warns.append(f"G5 수정안: {r['suggestion'][:300]}")
         verdicts[i] = (fails, warns, r)
     return verdicts
+
+
+def _variant_note(it: dict) -> str:
+    """기출 변형 문항(문제변형 시험판)이면 원본 기출을 함께 보여 주고 '원본 유사'를 판정하게 한다."""
+    v = (it.get("slot") or {}).get("variant")
+    if not v:
+        return ""
+    return ("\n[이 문항은 아래 원본 기출의 변형이다 — 원본 유사 판정]\n" + v.get("old", "") +
+            "\n(원본의 보기·진술을 거의 그대로 쓰거나, 원본 문장의 용어만 빈칸으로 바꾸거나, 원본 오답을 바로잡은 문장·원본 보기를 "
+            "재사용해서 원본을 외운 수험생이 그대로 풀 수 있으면 choices를 fail로 판정하고 note를 '원본 유사: '로 시작한다. "
+            "같은 개념을 다른 원고 내용으로 묻는 것은 괜찮다.)")
 
 
 DIFF_GAP_WARN = "G5[난이도 두 단계 차이]"

@@ -27,3 +27,6 @@ docs/codex_model_compare_review_result_2.md
 보관/
 docs/codex_difficulty_review_result.md
 data/difficulty_policy.json
+
+# 휴대용 패키지에서 가져온 내장 Python(이 PC는 .venv 대신 이걸 씀)
+python/

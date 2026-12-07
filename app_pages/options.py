@@ -90,12 +90,20 @@ with st.container(border=True):
     tsum = sum(tpct.values())
     (st.success if tsum == 100 else st.error)(f"유형 합계 {tsum}%")
 
+    st.markdown(":material/smart_display: **쇼츠용 짧은 문항** (시험 기능)")
+    shorts_on = st.checkbox("쇼츠용으로 출제 — 30~45초 쇼츠 영상에 바로 쓸 짧은 문항", value=bool(opts.get("shorts", False)))
+    st.caption("켜면 1문항 1개념으로, 사례형·조합형 없이 짧게 출제합니다. 글자 수(공백 포함) 상한: 선다형 발문 40자·보기 각 20자·"
+               "해설 100자 / 진위형 지문 60자·해설 100자 / 단답형 발문 70자·정답 12자·해설 90자, 합계 240자(약 40초). "
+               "넘으면 탈락시키고 다시 출제하며, 검수에서 사람이 고쳐 넘으면 경고만 표시합니다. 켜면 **조합형은 0%, 난이도 보정·보충 "
+               "출제는 꺼집니다**. 난이도는 하·중 위주를 권합니다. 출력 화면의 **쇼츠 양식 엑셀**로 내보냅니다.")
+
     with st.expander("세부 옵션", icon=":material/settings:"):
         c1, c2, c3 = st.columns(3)
         pos = c1.number_input("선다형 '옳은 것 고르기' %", 0, 100, int(opts["mcq_positive_pct"]),
                               help="담당자 협의: 옳지 않은 것 80% / 옳은 것 20%")
         pos_cnt = c1.empty()
-        combo = c2.number_input("선다형 중 ㄱㄴㄷㄹ 조합형 %", 0, 100, int(opts["combo_pct"]))
+        combo = c2.number_input("선다형 중 ㄱㄴㄷㄹ 조합형 %", 0, 100, 0 if shorts_on else int(opts["combo_pct"]),
+                                disabled=shorts_on, help="쇼츠용 출제를 켜면 0%로 고정됩니다." if shorts_on else None)
         combo_cnt = c2.empty()
         retries = c3.number_input("탈락 시 재출제 횟수", 0, 5, int(opts["max_retries"]))
         c3.caption("검증에서 탈락하면 같은 조건으로 다시 만드는 최대 횟수입니다.")
@@ -109,21 +117,16 @@ with st.container(border=True):
         st.caption("급할 때만 사용합니다. 형식·원고 근거 대조·규칙·중복 검사는 그대로 하지만, **정답 오류·이의 제기·함정 모순은 확인하지 "
                    "않습니다.** 시간·AI 사용량이 약 1/3로 줄고, 문항은 'AI 검증 생략'으로 표시됩니다. 나중에 품질 리포트·검수 화면에서 "
                    "'생략한 AI 검증'을 실행하면 일반 문항과 같아집니다.")
-        calib = st.checkbox("난이도 보정 출제 (권장)", value=bool(opts.get("difficulty_calibrate", True)))
+        calib = st.checkbox("난이도 보정 출제 (권장)" + (" — 쇼츠용 출제에서는 꺼짐" if shorts_on else ""),
+                            value=False if shorts_on else bool(opts.get("difficulty_calibrate", True)), disabled=shorts_on)
         st.caption("AI 검수는 출제 의도보다 난이도를 낮게 판정하는 경향이 있습니다(실측: '상'으로 낸 문항의 약 70%가 '중', "
                    "'중'으로 낸 문항의 약 75%가 '하'). 켜 두면 어려운 문항을 더 배정해, **검수 판정 기준으로** 위 난이도 비율에 "
                    "가깝게 나오도록 합니다. 다만 보정은 한 단계 정도만 합니다(최상은 목표 수만큼, 상·최상 합은 목표의 2배까지). "
                    "출력할 때 '최종 문항 자동 선정'이 판정 난이도로 비율을 맞춥니다. 끄면 위 비율 그대로 출제 지시합니다.")
         topup = st.checkbox("난이도 보충 출제 — 실제 난이도(검수 판정)가 목표보다 모자라면 배치 끝에 한 번 더 출제",
-                            value=bool(opts.get("difficulty_topup", False)),
+                            value=False if shorts_on else bool(opts.get("difficulty_topup", False)), disabled=shorts_on,
                             help="실측(30문항): 보충 14문항 중 8문항이 다시 '하'로 판정되어 효과는 낮고 사용량은 약 47% 늘었습니다. 기본은 끕니다.")
 
-    st.markdown(":material/smart_display: **쇼츠용 짧은 문항** (시험 기능)")
-    shorts_on = st.checkbox("쇼츠용으로 출제 — 30~45초 쇼츠 영상에 바로 쓸 짧은 문항", value=bool(opts.get("shorts", False)))
-    st.caption("켜면 1문항 1개념으로, 사례형·조합형 없이 짧게 출제합니다. 글자 수(공백 포함) 상한: 선다형 발문 40자·보기 각 20자·"
-               "해설 100자 / 진위형 지문 60자·해설 100자 / 단답형 발문 70자·정답 12자·해설 90자, 합계 240자(약 40초). "
-               "넘으면 탈락시키고 다시 출제하며, 검수에서 사람이 고쳐 넘으면 경고만 표시합니다. 켜면 **조합형은 0%, 난이도 보정·보충 "
-               "출제는 꺼집니다**. 난이도는 하·중 위주를 권합니다. 출력 화면의 **쇼츠 양식 엑셀**로 내보냅니다.")
 
 new_opts = {**opts, "difficulty_pct": dpct, "type_pct": tpct, "mcq_positive_pct": pos, "combo_pct": combo,
             "max_retries": retries, "score": score, "scoring": scoring, "numbering": numbering, "subject_prefix": prefix, "difficulty_topup": topup, "difficulty_calibrate": calib,

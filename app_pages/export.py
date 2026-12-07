@@ -210,9 +210,16 @@ with st.container(border=True):
     sh_approved = c2.toggle("승인한 문항만", value=True, help="끄면 위 '출력 대상'을 따릅니다.")
     if c3.button("쇼츠 엑셀 만들기", type="primary", icon=":material/play_arrow:", width="stretch",
                  disabled=not sh_subject.strip()):
-        with st.spinner("쇼츠 엑셀 작성 중…"):
-            res["shorts"] = shorts_excel.write(p, items, base / f"{tag}쇼츠_{stamp}.xlsx", subject=sh_subject.strip(),
-                                               scope="approved" if sh_approved else scope, batch=batch)
+        sh_scope = "approved" if sh_approved else scope
+        sh_tag = {"all": "검수전_", "passed": "초안_", "selected": "최종선정_"}.get(sh_scope, "") + (f"{batch}회차_" if batch else "")
+        if not [it for it in numbering.select(items, batch=batch, scope=sh_scope) if not it.get("statements")]:
+            res.pop("shorts", None)
+            st.warning("내보낼 문항이 없습니다. " + ("검수 화면에서 승인하거나 '승인한 문항만'을 끄세요." if sh_approved
+                                                  else "위 '출력 대상'·'출력 범위'를 바꾸세요."), icon=":material/warning:")
+        else:
+            with st.spinner("쇼츠 엑셀 작성 중…"):
+                res["shorts"] = shorts_excel.write(p, items, base / f"{sh_tag}쇼츠_{stamp}.xlsx", subject=sh_subject.strip(),
+                                                   scope=sh_scope, batch=batch)
     if res.get("shorts"):
         r = res["shorts"]
         st.download_button(f"{_name(r['path'])} ({r['count']}문항)", open(r["path"], "rb").read(),

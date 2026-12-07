@@ -6,7 +6,7 @@ import streamlit as st
 
 from exam_gen import review_ops, ui
 from exam_gen import select_final
-from exam_gen.output import evidence_pdf, exam_paper, excel, export_log, numbering
+from exam_gen.output import evidence_pdf, exam_paper, excel, export_log, numbering, shorts_excel
 
 p = ui.require_project(ui.current_project())
 ui.header("출력", "download", "① 출력할 문항을 고르고(출력 대상) ② 필요한 파일을 만들어 내려받습니다. 만든 파일은 출력 이력에 남습니다.")
@@ -197,6 +197,31 @@ with k3.container(border=True, height="stretch"):
                                                   mode="overview", batch=batch, scope=scope)]
     with act:
         _show_pdfs("overview")
+
+# ---------- 쇼츠 양식 엑셀 (문제변형 시험판, HO-261207) ----------
+with st.container(border=True):
+    st.markdown("##### :material/smart_display: 쇼츠 양식 엑셀 (시험 기능)")
+    st.caption("쇼츠 영상 프로그램(quiz-shorts-maker)에 그대로 올리는 엑셀입니다. 열: 유형 · 과목 · 번호 · 문제 · 보기1~4 · 정답 · "
+               "해설 · 정답출처 · 근거 · 문항ID. 기본은 **승인한 문항만** 내보내며, 조합형(ㄱㄴㄷㄹ)은 빠집니다. 쇼츠 길이 상한을 넘는 "
+               "문항은 노란 행으로 표시합니다(출제 옵션의 '쇼츠용으로 출제'를 켜고 낸 문항을 권합니다).")
+    c1, c2, c3 = st.columns([1, 1, 1.2], vertical_alignment="bottom")
+    sh_subject = c1.text_input("과목(영상 태그줄에 표시 — 짧게)", value=p.meta.get("subject_tag") or "", max_chars=12,
+                               placeholder="예: AI 용어")
+    sh_approved = c2.toggle("승인한 문항만", value=True, help="끄면 위 '출력 대상'을 따릅니다.")
+    if c3.button("쇼츠 엑셀 만들기", type="primary", icon=":material/play_arrow:", width="stretch",
+                 disabled=not sh_subject.strip()):
+        with st.spinner("쇼츠 엑셀 작성 중…"):
+            res["shorts"] = shorts_excel.write(p, items, base / f"{tag}쇼츠_{stamp}.xlsx", subject=sh_subject.strip(),
+                                               scope="approved" if sh_approved else scope, batch=batch)
+    if res.get("shorts"):
+        r = res["shorts"]
+        st.download_button(f"{_name(r['path'])} ({r['count']}문항)", open(r["path"], "rb").read(),
+                           file_name=_name(r["path"]), icon=":material/download:", key="dl_shorts")
+        if r["over"]:
+            st.warning(f"쇼츠 길이 상한을 넘는 문항 {len(r['over'])}개: {', '.join(r['over'])} — 영상이 45초를 넘을 수 있습니다.",
+                       icon=":material/warning:")
+        if r["skipped_combo"]:
+            st.caption(f"조합형 {r['skipped_combo']}문항은 쇼츠 양식에 없어 뺐습니다.")
 
 # ---------- 시험지 PDF ----------
 with st.container(border=True):

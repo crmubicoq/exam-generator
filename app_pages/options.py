@@ -13,6 +13,7 @@ from exam_gen.llm import settings as llm_settings
 from exam_gen.plan import calibrate
 from exam_gen.plan.coverage import allocate, largest_remainder, repair_alloc
 from exam_gen.plan.slots import build_slots, check_options, summarize
+from exam_gen.validate import shorts
 
 p = ui.require_project(ui.current_project())
 ui.header("출제 옵션", "tune", "몇 문항을 어떤 난이도·유형으로 낼지 정하고 출제를 시작합니다. 기본값은 담당자 협의 기준입니다.")
@@ -117,9 +118,17 @@ with st.container(border=True):
                             value=bool(opts.get("difficulty_topup", False)),
                             help="실측(30문항): 보충 14문항 중 8문항이 다시 '하'로 판정되어 효과는 낮고 사용량은 약 47% 늘었습니다. 기본은 끕니다.")
 
+    st.markdown(":material/smart_display: **쇼츠용 짧은 문항** (시험 기능)")
+    shorts_on = st.checkbox("쇼츠용으로 출제 — 30~45초 쇼츠 영상에 바로 쓸 짧은 문항", value=bool(opts.get("shorts", False)))
+    st.caption("켜면 1문항 1개념으로, 사례형·조합형 없이 짧게 출제합니다. 글자 수(공백 포함) 상한: 선다형 발문 40자·보기 각 20자·"
+               "해설 100자 / 진위형 지문 60자·해설 100자 / 단답형 발문 70자·정답 12자·해설 90자, 합계 240자(약 40초). "
+               "넘으면 탈락시키고 다시 출제하며, 검수에서 사람이 고쳐 넘으면 경고만 표시합니다. 켜면 **조합형은 0%, 난이도 보정·보충 "
+               "출제는 꺼집니다**. 난이도는 하·중 위주를 권합니다. 출력 화면의 **쇼츠 양식 엑셀**로 내보냅니다.")
+
 new_opts = {**opts, "difficulty_pct": dpct, "type_pct": tpct, "mcq_positive_pct": pos, "combo_pct": combo,
             "max_retries": retries, "score": score, "scoring": scoring, "numbering": numbering, "subject_prefix": prefix, "difficulty_topup": topup, "difficulty_calibrate": calib,
-            "fast_mode": fast, **_qty}
+            "fast_mode": fast, "shorts": shorts_on, **_qty}
+new_opts = shorts.apply_options(new_opts)
 if mode == "추가 출제":
     diff_counts = largest_remainder(n, dpct)
     st.caption(f"추가 출제 난이도 구성: {' · '.join(f'{k} {v}' for k, v in diff_counts.items())} · "
@@ -151,7 +160,7 @@ def _calib_table():
 
 
 calib_info = None
-if calib and n:
+if new_opts["difficulty_calibrate"] and n:
     target_pct = dpct
     tab, n_hist = _calib_table()
     diff_counts = calibrate.plan(n, target_pct, largest_remainder(n, tpct), tab)

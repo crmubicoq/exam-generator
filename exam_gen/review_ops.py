@@ -12,7 +12,7 @@ import copy
 from . import integrity
 from .llm.client import LLMClient
 from .store import Project, now
-from .validate import dedup, evidence, review_llm, rules, schema, solver
+from .validate import dedup, evidence, review_llm, rules, schema, shorts, solver
 
 ACCEPTED = ("approved", "auto_pass", "warn", "hold", "prior")  # G6 비교 대상: 채택된 문항·보류 + 기출(수동확인·삭제 후보 제외, Codex C7)
 
@@ -25,7 +25,9 @@ def revalidate_code(project: Project, item: dict) -> tuple[list[str], list[str]]
     others = [o for o in project.items(status=list(ACCEPTED)) if o["key"] != item["key"]]
     df, dw, best = dedup.check(item, others)
     item["validation"]["G6"] = best
-    return fails + ef + rf + df, ew + rw + dw
+    # 쇼츠용 문항은 사람이 고칠 때 길이를 경고만 한다(출제 중에는 탈락 → 재출제, validate/shorts.py)
+    sw = [w.replace("G3: 쇼츠용 길이 초과", "쇼츠용 길이 초과(경고)", 1) for w in shorts.check(item)] if item.get("shorts") else []
+    return fails + ef + rf + df, ew + rw + dw + sw
 
 
 PENDING = ("manual", "warn", "auto_pass", "hold")  # 사람이 아직 승인·삭제하지 않은 문항(보류 포함)

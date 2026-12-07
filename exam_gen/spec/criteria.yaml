@@ -18,6 +18,7 @@ defaults:
   workers: 3
   fast_mode: false            # 빠른 출제: G4 독립 풀이·G5 검수(AI) 생략, 무료 검사(G1~G3·G6)는 유지 — 나중에 검증 가능
   difficulty_calibrate: true  # 난이도 보정 출제: AI 검수가 낮게 판정하는 만큼 어려운 슬롯을 더 배정(plan/calibrate.py)
+  shorts: false               # 쇼츠용 짧은 문항(문제변형 시험판, HO-261207): 1문항 1개념·글자 수 상한(validate/shorts.py) — 켜면 조합형 0·난이도 보정 끔
 
 # 난이도 보정 출제 기본 판정 비율표: 슬롯 난이도 → AI 검수(G5) 실제 판정 비율.
 # 최신 프롬프트(2026-10-30.2) 보정 출제 100문항 실측(Opus 5.5, 104문항, 2026-10-30). 프롬프트가 바뀌면 다시 잰다.

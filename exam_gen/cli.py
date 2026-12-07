@@ -2,7 +2,9 @@
 
   python -m exam_gen.cli new  "과정명" 원고.pdf [--offset 17]
   python -m exam_gen.cli run  <프로젝트> --total 30 [--pages 0,1] [--provider mock]
+  python -m exam_gen.cli run  <프로젝트> --total 10 --shorts [--difficulty 하=50,중=50]   # 쇼츠용 짧은 문항
   python -m exam_gen.cli export <프로젝트> [--draft]
+  python -m exam_gen.cli export <프로젝트> --shorts "AI 용어" [--scope all|passed|approved]   # 쇼츠 양식 엑셀
   python -m exam_gen.cli report <프로젝트>
   python -m exam_gen.cli pool <프로젝트> [--provider ...]   # 최종 풀 점검(같은 원리 반복 묶음)
 """
@@ -15,11 +17,12 @@ from collections import Counter
 from .config import criteria
 from .generate.generator import start_batch
 from .llm import settings as llm_settings
-from .output import evidence_pdf, excel
+from .output import evidence_pdf, excel, shorts_excel
 from .plan import calibrate
 from .plan.coverage import allocate, largest_remainder
 from .plan.slots import build_slots
 from .store import Project, set_last_project
+from .validate import shorts
 
 
 def main(argv=None):
@@ -34,9 +37,13 @@ def main(argv=None):
     r.add_argument("--total", type=int, default=30)
     r.add_argument("--pages", help="출제할 페이지 인덱스(0부터, 쉼표) — 지정 시 해당 페이지에만 균등 배분")
     r.add_argument("--provider", help="mock | claude_agent_sdk | codex_cli | anthropic | openai_compat")
+    r.add_argument("--shorts", action="store_true", help="쇼츠용 짧은 문항(조합형 0·난이도 보정 끔)")
+    r.add_argument("--difficulty", help="난이도 비율 덮어쓰기, 예: 하=50,중=50")
     e = sub.add_parser("export")
     e.add_argument("project")
     e.add_argument("--draft", action="store_true")
+    e.add_argument("--shorts", metavar="과목", help="쇼츠 양식 엑셀만 만든다(과목 이름을 준다)")
+    e.add_argument("--scope", default="approved", choices=["all", "passed", "approved", "selected"])
     rp = sub.add_parser("report")
     rp.add_argument("project")
     pl = sub.add_parser("pool")
@@ -60,6 +67,11 @@ def main(argv=None):
         if args.provider:  # 생성·G4·G5 모두 이 공급자로
             s.provider, s.provider_solve, s.provider_review = args.provider, "", ""
         opts = {**criteria()["defaults"], **p.meta.get("options", {})}
+        if args.shorts:
+            opts["shorts"] = True
+        if args.difficulty:
+            opts["difficulty_pct"] = {lv: 0 for lv in criteria()["difficulty_levels"]} |                 {k: int(v) for k, v in (x.split("=") for x in args.difficulty.split(","))}
+        opts = shorts.apply_options(opts)
         pages = p.pages
         if args.pages:
             sel = [int(x) for x in args.pages.split(",")]
@@ -78,6 +90,10 @@ def main(argv=None):
     elif args.cmd == "export":
         p = Project(args.project)
         items = p.items()
+        if args.shorts:
+            r = shorts_excel.write(p, items, p.dir / "exports" / "쇼츠.xlsx", subject=args.shorts, scope=args.scope)
+            print(r["path"], r["count"], "문항 · 길이 초과:", r["over"], "· 조합형 제외:", r["skipped_combo"])
+            return
         print(excel.write(p, items, p.dir / "exports" / "평가문항.xlsx", draft=args.draft)["path"])
         for mode in ("extract", "overview"):
             r = evidence_pdf.build(p, items, p.dir / "exports" / f"근거PDF_{mode}.pdf", mode=mode, draft=args.draft)

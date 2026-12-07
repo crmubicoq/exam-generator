@@ -31,7 +31,7 @@ from ..llm.prompts import render
 from ..plan.coverage import allocate
 from ..plan.slots import build_slots
 from ..store import Project, now
-from ..validate import dedup, evidence, review_llm, rules, schema, solver
+from ..validate import dedup, evidence, review_llm, rules, schema, shorts, solver
 from . import choice_builder
 
 RUNNING: dict[tuple[str, int], "Pipeline"] = {}
@@ -311,7 +311,8 @@ class Pipeline:
                           avoid=avoid, feedback=fb,
                           revise=[{"sid": s["sid"], **s["revise"]} for s in chunk if s.get("revise")],
                           variant=[{"sid": s["sid"], "type_ko": {"mcq": "선다형", "ox": "진위형", "short": "단답형"}[s["type"]],
-                                    **s["variant"]} for s in chunk if s.get("variant")])
+                                    **s["variant"]} for s in chunk if s.get("variant")],
+                          shorts=bool(self.opts.get("shorts")))  # 쇼츠용 짧은 문항(기본 끔 — 끄면 지시문이 그대로)
             system = render("generate_system.j2", rubric=difficulty_policy.rubric(self.p))  # 이 프로젝트 난이도 기준(없으면 공통 기준)
             res = self.client.structured(system, user, schema.gen_schema(len(chunk)),
                                          model=self.s.model_generate, task="generate",
@@ -392,6 +393,8 @@ class Pipeline:
                     "app_version": APP_VERSION,
                     "manuscript": self.p.manuscript_hash(), "at": now()},
         }
+        if self.opts.get("shorts"):
+            item["shorts"] = True  # 사람이 고칠 때도 쇼츠 길이를 경고한다(review_ops.revalidate_code)
         if s["type"] != "mcq":
             item["statements"], item["choices"] = [], []
         if s["type"] == "mcq" and not s.get("combo"):
@@ -422,6 +425,8 @@ class Pipeline:
                     self.prog["first_try"]["g2_pass"] += 0 if ef else 1
         rf, rw = rules.check(item, self.p.item_source_text(item))
         fails = fails + rf
+        if item.get("shorts"):
+            fails += shorts.check(item)  # 쇼츠용 글자 수 초과 → 재출제(기존 재시도 흐름)
         if s.get("variant_of") and not fails:
             with self.lock:
                 fails += self._variant_check(item, s)  # 원본·같은 기출 변형과 문장 유사 — AI 호출 전에 거른다

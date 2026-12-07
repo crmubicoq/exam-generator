@@ -11,7 +11,7 @@ from pathlib import Path
 from ..integrity import content_hash
 from ..store import _LOCK, now
 
-KIND_KO = {"xlsx": "평가문항 엑셀", "extract": "문항별 근거PDF", "overview": "원고 전체 근거PDF", "paper": "시험지 PDF"}
+KIND_KO = {"xlsx": "평가문항 엑셀", "shorts": "쇼츠 양식 엑셀", "extract": "문항별 근거PDF", "overview": "원고 전체 근거PDF", "paper": "시험지 PDF"}
 SNAP_FIELDS = ("type", "difficulty", "stem", "statements", "choices", "answer", "short_variants", "explanation")
 
 

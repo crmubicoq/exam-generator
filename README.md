@@ -5,6 +5,7 @@
 
 > **`feature/variant` 브랜치 — 문제변형 시험판**(정한 시험 사용자만, 정식 배포하지 않음)
 > - 메뉴 2개 추가: **기출 변형 출제**(등록한 기출을 바탕으로 원고에서 근거를 다시 찾아 새 문항 생성 — 형식·방향·보기·사례·난이도 바꾸기, 원본과 너무 비슷하면 걸러냄)와 **해설 만들기**(해설 없는 기출에 해설 초안, 원고 우선·웹 검색 선택, 정답 제안은 사람 확인 필수). 코드: `exam_gen/variant.py`, `exam_gen/explain.py`, `exam_gen/prior_basis.py`, `app_pages/variant.py`, `app_pages/explain.py`.
+> - **쇼츠용 출제**(2026-12-07, 기본 끔): 출제 옵션 '쇼츠용으로 출제'를 켜면 1문항 1개념·사례형/조합형 금지·글자 수 상한(합계 240자 ≈ 40초, 넘으면 재출제)으로 짧게 출제하고, 출력 화면 '쇼츠 양식 엑셀'로 quiz-shorts-maker에 바로 올릴 엑셀을 낸다. CLI `run --shorts` · `export --shorts "과목"`. 코드: `exam_gen/validate/shorts.py`, `exam_gen/output/shorts_excel.py`. 인계 문서 `docs/handoff_2026-12-07_쇼츠옵션.md`.
 > - 포트 **8621**(정식판 8620과 동시 실행 가능), 화면 버전 표시에 '문제변형 시험판'. 사용자 안내: `docs/문제변형_시험판_안내.md`.
 
 ## 실행
